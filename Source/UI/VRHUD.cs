@@ -28,6 +28,7 @@ public class VRHUD : MonoBehaviour
     private GameObject clock;
     private GameObject battery;
     private GameObject inventory;
+    private GameObject utilitySlot;
 
     /// <summary>
     /// The "Face" canvas is a canvas that simulates a screen-space canvas by always being stuck in front of the camera,
@@ -275,14 +276,22 @@ public class VRHUD : MonoBehaviour
         batteryMeter.localRotation = Quaternion.identity;
         batteryMeter.localScale = Vector3.one;
 
-        // Inventory: Attach to right hand (below knuckles)
+        // Inventory & Utility Slot: Attach to right hand (below knuckles)
         inventory = GameObject.Find("Inventory");
+        utilitySlot = GameObject.Find("Systems/UI/Canvas/IngamePlayerHUD/TopLeftCorner/UtilitySlot");
+
+        utilitySlot.transform.SetParent(inventory.transform);
+        utilitySlot.Find("Slot4Items/ItemOnlySlotTipText").SetActive(false);
 
         if (isHandUiDisabled)
         {
             inventory.transform.SetParent(FaceCanvas.transform, false);
             inventory.transform.localPosition = new Vector3(91 + xOffset, -185 + yOffset, 0);
             inventory.transform.localRotation = Quaternion.identity;
+
+            // TODO: These must change
+            utilitySlot.transform.localPosition = new Vector3(91 + xOffset, -185 + yOffset, 0);
+            utilitySlot.transform.localRotation = Quaternion.identity;
         }
         else
         {
@@ -290,6 +299,10 @@ public class VRHUD : MonoBehaviour
             inventory.transform.localPosition = new Vector3(-28, 120, 40);
             inventory.transform.localRotation = Quaternion.Euler(0, 195, 0);
             inventory.transform.localScale = Vector3.one * 0.8f;
+
+            utilitySlot.transform.localPosition = new Vector3(-59, 0, 15);
+            utilitySlot.transform.localRotation = Quaternion.Euler(0, 0, 0);
+            utilitySlot.transform.localScale = Vector3.one * 1.3f;
         }
         
         // Compass: Attach to right hand (below inventory)
@@ -360,6 +373,19 @@ public class VRHUD : MonoBehaviour
         cinematicGraphics.transform.localRotation = Quaternion.Euler(0, -9.3337f, 0);
         cinematicGraphics.transform.localScale = Vector3.one;
 
+        // Status effects
+        var statusEffects = GameObject.Find("StatusEffects").transform;
+        var statusEffectsText = statusEffects.Find("StatusEffectText").GetComponent<TextMeshProUGUI>();
+
+        statusEffects.SetParent(FaceCanvas.transform, false);
+        statusEffects.localPosition = new Vector3(0, -300, 0);
+        statusEffects.localRotation = Quaternion.identity;
+        statusEffects.localScale = Vector3.one;
+
+        statusEffectsText.transform.localPosition = Vector3.zero;
+        statusEffectsText.transform.localRotation = Quaternion.identity;
+        statusEffectsText.alignment = TextAlignmentOptions.Center;
+
         // Dialogue Box: In front of eyes
         var dialogueBox = GameObject.Find("DialogueBox").transform;
 
@@ -388,16 +414,26 @@ public class VRHUD : MonoBehaviour
         meteorShowerContainer.localPosition = Vector3.down * 100;
         
         // Loading Screen: In front of eyes
-        var loadingScreen = GameObject.Find("LoadingText");
+        var loadingScreen = GameObject.Find("LoadingText").transform;
 
         loadingScreen.transform.SetParent(FaceCanvas.transform, false);
-        loadingScreen.transform.localPosition = Vector3.zero;
+        loadingScreen.transform.localPosition = new Vector3(30, 120);
         loadingScreen.transform.localRotation = Quaternion.identity;
         loadingScreen.transform.localScale = Vector3.one;
 
-        var darkenScreen = GameObject.Find("DarkenScreen");
+        var darkenScreen = loadingScreen.Find("DarkenScreen");
+        darkenScreen.transform.localScale = Vector3.one * 28;
 
-        darkenScreen.transform.localScale = Vector3.one * 18;
+        var loadingScreenTextBg = loadingScreen.Find("TextBG").GetComponent<RectTransform>();
+        loadingScreenTextBg.anchoredPosition = new Vector2(-25, -120);
+        loadingScreenTextBg.sizeDelta = new Vector2(370, 101.72f);
+
+        var loadingScreenText = loadingScreen.Find("LoadText").GetComponent<TextMeshProUGUI>();
+        loadingScreenText.text = loadingScreenText.text[..^3];
+        loadingScreenText.alignment = TextAlignmentOptions.Center;
+
+        var loadingScreenSeedText = loadingScreen.Find("LoadTextB").GetComponent<TextMeshProUGUI>();
+        loadingScreenSeedText.alignment = TextAlignmentOptions.Center;
 
         // Fired screen: In front of eyes
         var firedScreen = GameObject.Find("GameOverScreen");

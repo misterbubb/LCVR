@@ -1,7 +1,10 @@
-using System.Linq;
+using System;
+using System.Collections.Generic;
+using System.Reflection.Emit;
 using HarmonyLib;
 using LCVR.Managers;
-using UnityEngine;
+
+using static HarmonyLib.AccessTools;
 
 namespace LCVR.Patches;
 
@@ -16,14 +19,55 @@ internal static class EntranceTeleportPatches
     [HarmonyPostfix]
     private static void OnTeleportPlayer(EntranceTeleport __instance)
     {
-        var doorPosition = Object.FindObjectsOfType<EntranceTeleport>().First(e =>
-                e.entranceId == __instance.entranceId && e.isEntranceToBuilding != __instance.isEntranceToBuilding)
-            .transform.position;
-        var direction = (__instance.exitPoint.position - doorPosition).normalized;
-        var angle = Vector3.SignedAngle(Vector3.forward, direction, Vector3.up) / 90;
-        var roundedAngle = (Mathf.Sign(angle) > 0 ? Mathf.Ceil(angle) : Mathf.Floor(angle)) * 90;
-        var rotation = roundedAngle - VRSession.Instance.MainCamera.transform.parent.localEulerAngles.y;
+        var entrancePoint = __instance.exitScript.entrancePoint;
+        var rotation = entrancePoint.eulerAngles.y - VRSession.Instance.MainCamera.transform.parent.localEulerAngles.y;
 
         VRSession.Instance.LocalPlayer.TurningProvider.SetOffset(rotation);
+    }
+
+    /// <summary>
+    /// Prevent spectators from broadcasting that they're opening the main entrance doors
+    /// </summary>
+    [HarmonyPatch(typeof(EntranceTeleport), nameof(EntranceTeleport.StartOpeningEntrance))]
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> SpectatorDisableDoorOpen(IEnumerable<CodeInstruction> instructions)
+    {
+        return new CodeMatcher(instructions)
+            .MatchForward(false,
+                new CodeMatch(OpCodes.Call,
+                    Method(typeof(EntranceTeleport), nameof(EntranceTeleport.SyncStartOpeningDoorRpc))))
+            .Set(OpCodes.Call, ((Action<EntranceTeleport>)SyncDoorIfNotDead).Method)
+            .InstructionEnumeration();
+
+        static void SyncDoorIfNotDead(EntranceTeleport entrance)
+        {
+            if (StartOfRound.Instance.localPlayerController.isPlayerDead)
+                return;
+
+            entrance.SyncStartOpeningDoorRpc();
+        }
+    }
+
+    /// <summary>
+    /// Prevent spectators from broadcasting that they're opening the main entrance doors
+    /// </summary>
+    [HarmonyPatch(typeof(EntranceTeleport), nameof(EntranceTeleport.FinishOpeningEntrance))]
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> SpectatorDisableDoorClose(IEnumerable<CodeInstruction> instructions)
+    {
+        return new CodeMatcher(instructions)
+            .MatchForward(false,
+                new CodeMatch(OpCodes.Call,
+                    Method(typeof(EntranceTeleport), nameof(EntranceTeleport.SyncFinishOpeningEntranceRpc))))
+            .Set(OpCodes.Call, ((Action<EntranceTeleport>)SyncDoorIfNotDead).Method)
+            .InstructionEnumeration();
+
+        static void SyncDoorIfNotDead(EntranceTeleport entrance)
+        {
+            if (StartOfRound.Instance.localPlayerController.isPlayerDead)
+                return;
+
+            entrance.SyncFinishOpeningEntranceRpc();
+        }
     }
 }

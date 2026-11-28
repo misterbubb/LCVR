@@ -5,9 +5,6 @@ using System.Linq;
 using LCVR.Managers;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.UI;
 
 namespace LCVR.UI.Settings;
@@ -242,37 +239,6 @@ public class SettingsManager : MonoBehaviour
         if (!VRSession.InVR)
             return;
 
-        #region Reload and apply HDRP pipeline and input settings
-
-        var asset = QualitySettings.renderPipeline as HDRenderPipelineAsset;
-
-        if (!asset)
-        {
-            Logger.LogError("Failed to apply render pipeline changes: Render pipeline is null??");
-            return;
-        }
-
-        var settings = asset.currentPlatformRenderPipelineSettings;
-
-        settings.dynamicResolutionSettings.enabled = Plugin.Config.EnableDynamicResolution.Value;
-        settings.dynamicResolutionSettings.dynResType = DynamicResolutionType.Hardware;
-        settings.dynamicResolutionSettings.upsampleFilter = Plugin.Config.DynamicResolutionUpscaleFilter.Value;
-        settings.dynamicResolutionSettings.minPercentage = settings.dynamicResolutionSettings.maxPercentage =
-            Plugin.Config.DynamicResolutionPercentage.Value;
-        settings.supportMotionVectors = true;
-
-        settings.xrSettings.occlusionMesh = Plugin.Config.EnableOcclusionMesh.Value;
-        settings.xrSettings.singlePass = false;
-
-        settings.lodBias =
-            new FloatScalableSetting(
-                [Plugin.Config.LODBias.Value, Plugin.Config.LODBias.Value, Plugin.Config.LODBias.Value],
-                ScalableSettingSchemaId.With3Levels);
-
-        asset.currentPlatformRenderPipelineSettings = settings;
-
-        InputSystem.settings.defaultButtonPressPoint = Plugin.Config.ButtonPressPoint.Value;
-
-        #endregion
+        Config.ApplySettings();
     }
 }

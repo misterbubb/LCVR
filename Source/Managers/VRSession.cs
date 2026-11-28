@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using System;
+using System.Collections;
 using HarmonyLib;
 using LCVR.Assets;
 using LCVR.Physics.Interactions;
@@ -34,6 +35,7 @@ public class VRSession : MonoBehaviour
     private bool customCameraEnabled;
     private Camera customCamera;
     private float customCameraLerpFactor;
+    private int cameraForceUpdateFrames;
 
     #endregion
 
@@ -43,6 +45,7 @@ public class VRSession : MonoBehaviour
     public VRHUD HUD { get; private set; }
 
     public Camera MainCamera { get; private set; }
+    public Camera CustomCamera => customCamera;
     
     public Rendering.VolumeManager VolumeManager { get; private set; }
     public CameraShake CameraShake { get; private set; }
@@ -57,6 +60,7 @@ public class VRSession : MonoBehaviour
     #endregion
 
     private PauseMenuEnvironment pauseMenuEnvironment;
+    private MeshRenderer helmetModel;
 
     private void Awake()
     {
@@ -106,12 +110,22 @@ public class VRSession : MonoBehaviour
         if (!InVR)
             return;
 
-        if (customCameraEnabled)
-        {
-            customCamera.transform.position = MainCamera.transform.position;
-            customCamera.transform.rotation = Quaternion.Lerp(customCamera.transform.rotation,
-                MainCamera.transform.rotation, customCameraLerpFactor);
-        }
+        if (!customCameraEnabled)
+            return;
+
+        customCamera.transform.position = MainCamera.transform.position;
+        customCamera.transform.rotation = Quaternion.Lerp(customCamera.transform.rotation,
+            MainCamera.transform.rotation, cameraForceUpdateFrames > 0 ? 1 : customCameraLerpFactor);
+
+        cameraForceUpdateFrames = Math.Max(cameraForceUpdateFrames - 1, 0);
+    }
+
+    private void OnDestroy()
+    {
+        if (!InVR)
+            return;
+
+        Plugin.Config.EnableHelmetVisor.SettingChanged -= HelmetVisorSettingChanged;
     }
 
     private void InitializeVRSession()
@@ -125,15 +139,15 @@ public class VRSession : MonoBehaviour
 
         // Move around the volumetric plane
         var helmetContainer = GameObject.Find("Systems/Rendering/PlayerHUDHelmetModel");
-        var helmetModel = helmetContainer.Find("ScavengerHelmet");
+        helmetModel = helmetContainer.Find("ScavengerHelmet").GetComponent<MeshRenderer>();
         helmetModel.transform.Find("Plane").SetParent(helmetContainer.transform);
+        helmetModel.transform.Find("ScreenHelmetGoop").localScale = new Vector3(1, 0.65f, 1);
 
         // Toggle helmet visor visibility
-        helmetModel.SetActive(Plugin.Config.EnableHelmetVisor.Value);
+        helmetModel.enabled = Plugin.Config.EnableHelmetVisor.Value;
         
         // Listen to setting change for helmet model
-        Plugin.Config.EnableHelmetVisor.SettingChanged +=
-            (_, _) => helmetModel.SetActive(Plugin.Config.EnableHelmetVisor.Value);
+        Plugin.Config.EnableHelmetVisor.SettingChanged += HelmetVisorSettingChanged;
 
         // Move helmet model to child of target point
         var helmetTarget = StartOfRound.Instance.localPlayerController.gameObject
@@ -157,28 +171,23 @@ public class VRSession : MonoBehaviour
         
         // Add camera shaking
         CameraShake = MainCamera.gameObject.AddComponent<CameraShake>();
+
+        // Initialize secondary custom camera
+        if (Plugin.Config.EnableCustomCamera.Value)
+            InitializeCustomCamera();
         
         // Apply optimization configuration
-        var hdCamera = MainCamera.GetComponent<HDAdditionalCameraData>();
-
-        hdCamera.allowDynamicResolution = Plugin.Config.EnableDynamicResolution.Value;
-
-        hdCamera.DisableQualitySetting(FrameSettingsField.DepthOfField);
-        hdCamera.DisableQualitySetting(FrameSettingsField.SSAO);
-        hdCamera.DisableQualitySetting(FrameSettingsField.SSAOAsync);
-
-        if (Plugin.Config.DisableVolumetrics.Value)
-            hdCamera.DisableQualitySetting(FrameSettingsField.Volumetrics);
-
-        // Handle volumetric setting change
-        Plugin.Config.DisableVolumetrics.SettingChanged += (_, _) =>
-        {
-            if (Plugin.Config.DisableVolumetrics.Value)
-                hdCamera.DisableQualitySetting(FrameSettingsField.Volumetrics);
-            else
-                hdCamera.EnableQualitySetting(FrameSettingsField.Volumetrics);
-        };
+        HDAdditionalCameraData[] hdCameras = Plugin.Config.EnableCustomCamera.Value
+            ?
+            [
+                MainCamera.GetComponent<HDAdditionalCameraData>(), CustomCamera.GetComponent<HDAdditionalCameraData>()
+            ]
+            : [MainCamera.GetComponent<HDAdditionalCameraData>()];
         
+        hdCameras.Do(camera => camera.DisableQualitySetting(FrameSettingsField.DepthOfField));
+        hdCameras.Do(camera => camera.DisableQualitySetting(FrameSettingsField.SSAO));
+        hdCameras.Do(camera => camera.DisableQualitySetting(FrameSettingsField.SSAOAsync));
+
         XRSettings.eyeTextureResolutionScale = Plugin.Config.CameraResolution.Value;
 
         // Disable lens distortion effects
@@ -207,9 +216,9 @@ public class VRSession : MonoBehaviour
 
         distortionFilters.ForEach(filter => filter.active = false);
 
-        // Initialize secondary custom camera
-        if (Plugin.Config.EnableCustomCamera.Value)
-            InitializeCustomCamera();
+        // Replace posterization shader
+        if (HUDManager.Instance.mainCustomPass.customPasses[0] is FullScreenCustomPass pass)
+            pass.fullscreenPassMaterial = AssetManager.PosterizationShaderMat;
 
         // Add keyboard to Terminal
         var terminal = FindObjectOfType<Terminal>();
@@ -386,6 +395,11 @@ public class VRSession : MonoBehaviour
         VolumeManager = Instantiate(AssetManager.VolumeManager, transform).GetComponent<Rendering.VolumeManager>();
     }
 
+    private void HelmetVisorSettingChanged(object sender, EventArgs e)
+    {
+        helmetModel.enabled = Plugin.Config.EnableHelmetVisor.Value;
+    }
+
     #region VR
 
     private void InitializeCustomCamera()
@@ -424,6 +438,11 @@ public class VRSession : MonoBehaviour
             customCameraLerpFactor = Mathf.Clamp(Plugin.Config.CustomCameraLerpFactor.Value, 0.01f, 1f);
     }
 
+    public void ForceUpdateCamera()
+    {
+        cameraForceUpdateFrames = 3;
+    }
+    
     public void OnEnterTerminal()
     {
         HUD.TerminalKeyboard.PresentKeyboard();

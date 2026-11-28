@@ -65,7 +65,9 @@ Here is a list of LCVR versions and which version(s) of Lethal Company it suppor
 
 | LCVR              | Lethal Company    |
 |-------------------|-------------------|
-| v1.4.6 *(LATEST)* | V73               |
+| v1.5.0 *(LATEST)* | V81               |
+| v1.4.7            | V73               |
+| v1.4.6            | V73               |
 | v1.4.5            | V73               |
 | v1.4.4            | V73               |
 | v1.4.3            | V73               |
@@ -109,10 +111,6 @@ Most mods should all work fine with LCVR, like interior mods, new moons, most it
 ## Known incompatibilities
 
 In general, most emote mods, mods adding UI elements and mods that require new bindings are not compatible with LCVR by default, and either require configuration changes, or dedicated VR support.
-
-# Hot switching
-
-You can swap between VR and flatscreen when using LCVR. For more info, check the [Hot Switching Wiki Page](https://thunderstore.io/c/lethal-company/p/DaXcess/LethalCompanyVR/wiki/2888-hot-switching/).
 
 # Configuring the mod
 
@@ -239,7 +237,7 @@ This mod, in addition to adding VR and motion controls, also adds a few special 
 
 Hate having to just watch a flat screen where your fellow employees die to the horrors of the facilities? Well fear no more! With the new Company™ Device© you retain the rights to wander the desolate planets even when your physical body is no longer showing signs compatible with life!
 
-_Since the company was a big fan of using Linux for the Device©, the colors look more gray when dead since they cheaped out on the HDR support._
+_Since the company wants to cut costs, the colors look more gray when dead. This is for **your** benefit!_
 
 You can teleport to other employees by using the **Interact** _(Default: Right Controller Trigger)_ button. This will cycle through each employee in the lobby that has not yet met their maker. Use this to quickly see how a fellow employee is going about their day, or to get unstuck if you have fallen into a pit.
 

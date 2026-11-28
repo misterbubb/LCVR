@@ -10,8 +10,6 @@ using System.Net;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.HighDefinition;
 using UnityEngine.SceneManagement;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Composites;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Interactions;
@@ -27,7 +25,7 @@ public class Plugin : BaseUnityPlugin
 {
     public const string PLUGIN_GUID = "io.daxcess.lcvr";
     public const string PLUGIN_NAME = "LCVR";
-    public const string PLUGIN_VERSION = "1.4.6";
+    public const string PLUGIN_VERSION = "1.5.0";
 
 #if DEBUG
     private const string SKIP_CHECKSUM_VAR = $"--lcvr-skip-checksum={PLUGIN_VERSION}-dev";
@@ -39,7 +37,7 @@ public class Plugin : BaseUnityPlugin
 
     private readonly string[] GAME_ASSEMBLY_HASHES =
     [
-        "8A8B86FF5BB655BB8B81CE05586D24F6D530E6632C272D9FB59D2243F42E088E", // V73
+        "774EFCF54CF475373938643AC32D5529755F12C86F3FA29735E2F7D00C2309F7", // V81
     ];
 
     public new static Config Config { get; private set; }
@@ -50,10 +48,6 @@ public class Plugin : BaseUnityPlugin
         // Fix XR not working with non-english PC languages
         // Why isn't this the default in LC??
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-
-        // Reload Unity's Input System plugins since BepInEx in some
-        // configurations runs after the Input System has already been initialized
-        InputSystem.PerformDefaultPluginInitialization();
 
         // Register XR Toolkit (these normally load during RuntimeInitializeOnLoad -> BeforeSceneLoad)
         ButtonFallbackComposite.Initialize();
@@ -172,7 +166,7 @@ public class Plugin : BaseUnityPlugin
         Native.BringGameWindowToFront();
     }
 
-    private static string GetCommitHash()
+    internal static string GetCommitHash()
     {
         try
         {
@@ -257,10 +251,6 @@ public class Plugin : BaseUnityPlugin
             {
                 var filename = Path.GetFileName(file);
 
-                // Ignore known unmanaged libraries
-                if (filename is "UnityOpenXR.dll" or "openxr_loader.dll")
-                    continue;
-
                 Logger.LogDebug($"Preloading '{filename}'...");
 
                 try
@@ -307,25 +297,8 @@ public class Plugin : BaseUnityPlugin
 
         LCVR.Logger.LogDebug("Inserted VR patches using Harmony");
 
-        // Change HDRP settings
-        var asset = QualitySettings.renderPipeline as HDRenderPipelineAsset;
-        var settings = asset!.currentPlatformRenderPipelineSettings;
-
-        settings.dynamicResolutionSettings.enabled = Config.EnableDynamicResolution.Value;
-        settings.dynamicResolutionSettings.dynResType = DynamicResolutionType.Hardware;
-        settings.dynamicResolutionSettings.upsampleFilter = Config.DynamicResolutionUpscaleFilter.Value;
-        settings.dynamicResolutionSettings.minPercentage = settings.dynamicResolutionSettings.maxPercentage =
-            Config.DynamicResolutionPercentage.Value;
-        settings.supportMotionVectors = true;
-
-        settings.xrSettings.occlusionMesh = Config.EnableOcclusionMesh.Value;
-        settings.xrSettings.singlePass = false;
-
-        settings.lodBias = new FloatScalableSetting([Config.LODBias.Value, Config.LODBias.Value, Config.LODBias.Value],
-            ScalableSettingSchemaId.With3Levels);
-
-        asset.currentPlatformRenderPipelineSettings = settings;
-
+        // Apply settings and register custom shaders
+        Config.ApplySettings();
         VolumeManager.RegisterCustomPostProcessShaders();
 
         // Input settings

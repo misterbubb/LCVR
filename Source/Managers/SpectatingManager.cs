@@ -1,5 +1,6 @@
 using System.Collections;
 using GameNetcodeStuff;
+using HarmonyLib;
 using LCVR.Assets;
 using LCVR.Compatibility.MoreCompany;
 using LCVR.Input;
@@ -133,12 +134,12 @@ public class SpectatingManager : MonoBehaviour
         EnableLargeDoorCollisions(false);
         EnableDoorCollisions(false);
         EnableShipDoorCollisions(false);
-        SpecialFixEnemies();
 
         // Clear spectator text
         HUDManager.Instance.spectatingPlayerText.text = "";
 
-        // Clear fear effect
+        // Clear effetcs
+        HUDManager.Instance.SetCracksOnVisor(100);
         StartOfRound.Instance.fearLevel = 0;
 
         // Disable interactors
@@ -295,7 +296,7 @@ public class SpectatingManager : MonoBehaviour
 
     internal void ToggleFog(bool? enable = null)
     {
-        if (Plugin.Config.DisableVolumetrics.Value)
+        if (Plugin.Config.FogQuality.Value == Config.FogQualityOption.Disabled)
             return;
 
         if (enable.HasValue)
@@ -303,12 +304,18 @@ public class SpectatingManager : MonoBehaviour
         else
             FogDisabled = !FogDisabled;
 
-        var hdCamera = VRSession.Instance.MainCamera.GetComponent<HDAdditionalCameraData>();
+        HDAdditionalCameraData[] cameras = Plugin.Config.EnableCustomCamera.Value
+            ?
+            [
+                VRSession.Instance.MainCamera.GetComponent<HDAdditionalCameraData>(),
+                VRSession.Instance.CustomCamera.GetComponent<HDAdditionalCameraData>()
+            ]
+            : [VRSession.Instance.MainCamera.GetComponent<HDAdditionalCameraData>()];
 
         if (FogDisabled)
-            hdCamera.DisableQualitySetting(FrameSettingsField.Volumetrics);
+            cameras.Do(camera => camera.DisableQualitySetting(FrameSettingsField.Volumetrics));
         else
-            hdCamera.EnableQualitySetting(FrameSettingsField.Volumetrics);
+            cameras.Do(camera => camera.EnableQualitySetting(FrameSettingsField.Volumetrics));
     }
 
     private void TeleportLocalPlayer(Vector3 position, bool inFactory, bool inElevator, bool inHangar)
@@ -406,18 +413,6 @@ public class SpectatingManager : MonoBehaviour
         shipDoorLeft.GetComponent<BoxCollider>().isTrigger = !enable;
         shipDoorRight.GetComponent<BoxCollider>().isTrigger = !enable;
         shipDoorWall.GetComponent<BoxCollider>().isTrigger = !enable;
-    }
-
-    /// <summary>
-    /// Some special fixes for specific enemies
-    /// </summary>
-    private void SpecialFixEnemies()
-    {
-        // Force nutcrackers to lose aggro
-        var nutcrackers = FindObjectsOfType<NutcrackerEnemyAI>();
-        foreach (var nutcracker in nutcrackers)
-            if (nutcracker.lastPlayerSeenMoving == (int)localPlayer.playerClientId)
-                nutcracker.lastPlayerSeenMoving = -1;
     }
 
     private void OnSpectateNext(InputAction.CallbackContext ctx)

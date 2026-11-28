@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using Newtonsoft.Json;
-using UnityEngine.Rendering;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace LCVR;
 
@@ -41,29 +43,15 @@ public class Config(string assemblyPath, ConfigFile file)
     public ConfigEntry<bool> EnableOcclusionMesh { get; } = file.Bind("Performance", "EnableOcclusionMesh", true,
         "The occlusion mesh will cause the game to stop rendering pixels outside of the lens views, which increases performance.");
 
-    public ConfigEntry<bool> EnableDynamicResolution { get; } = file.Bind("Performance", "EnableDynamicResolution",
-        false,
-        "Whether or not dynamic resolution should be enabled. Required for most of these settings to have an effect.");
-
-    public ConfigEntry<DynamicResUpscaleFilter> DynamicResolutionUpscaleFilter { get; } = file.Bind("Performance",
-        "DynamicResolutionUpscaleFilter", DynamicResUpscaleFilter.EdgeAdaptiveScalingUpres,
-        new ConfigDescription(
-            "The filter/algorithm that will be used to perform dynamic resolution upscaling. Defaulted to FSR (Edge Adaptive Scaling).",
-            new AcceptableValueEnum<DynamicResUpscaleFilter>()));
-
-    public ConfigEntry<float> DynamicResolutionPercentage { get; } = file.Bind("Performance",
-        "DynamicResolutionPercentage", 80f,
-        new ConfigDescription(
-            "The percentage of resolution to scale the game down to. The lower the value, the harder the upscale filter has to work which will result in quality loss.",
-            new AcceptableValueRange<float>(10, 100)));
-
     public ConfigEntry<float> CameraResolution { get; } = file.Bind("Performance", "CameraResolution", 0.75f,
         new ConfigDescription(
             "This setting configures the resolution scale of the game, lower values are more performant, but will make the game look worse. From around 0.8 the difference is negligible (on a Quest 2, with dynamic resolution disabled).",
             new AcceptableValueRange<float>(0.05f, 1.5f)));
 
-    public ConfigEntry<bool> DisableVolumetrics { get; } = file.Bind("Performance", "DisableVolumetrics", false,
-        "Disables volumetrics in the game, which significantly improves performance, but removes all fog and may be considered cheating.");
+    public ConfigEntry<FogQualityOption> FogQuality { get; } = file.Bind("Performance", "FogQuality",
+        FogQualityOption.Default,
+        new ConfigDescription("Specify the quality of volumetrics (fog) in the game",
+            new AcceptableValueEnum<FogQualityOption>()));
 
     // Input configuration
 
@@ -81,9 +69,6 @@ public class Config(string assemblyPath, ConfigFile file)
         new ConfigDescription(
             "The amount of rotation that is applied when performing a snap turn. Requires turn provider to be set to snap.",
             new AcceptableValueRange<float>(10, 180)));
-
-    public ConfigEntry<bool> ToggleSprint { get; } = file.Bind("Input", "ToggleSprint", false,
-        "Whether the sprint button should toggle sprint instead of having to hold it down.");
 
     public ConfigEntry<float> MovementSprintToggleCooldown { get; } = file.Bind("Input", "MovementSprintToggleCooldown",
         1f,
@@ -333,10 +318,60 @@ public class Config(string assemblyPath, ConfigFile file)
         }
     }
 
+    public static void ApplySettings()
+    {
+        var asset = QualitySettings.renderPipeline as HDRenderPipelineAsset;
+
+        if (!asset)
+        {
+            Logger.LogError("Failed to apply render pipeline changes: Render pipeline is null??");
+            return;
+        }
+
+        ref var settings = ref asset.m_RenderPipelineSettings;
+
+        settings.supportMotionVectors = true;
+
+        settings.xrSettings.occlusionMesh = Plugin.Config.EnableOcclusionMesh.Value;
+        settings.xrSettings.singlePass = true;
+
+        settings.lodBias =
+            new FloatScalableSetting(
+                [Plugin.Config.LODBias.Value, Plugin.Config.LODBias.Value, Plugin.Config.LODBias.Value],
+                ScalableSettingSchemaId.With3Levels);
+
+        // Volumetrics
+        settings.supportVolumetrics = Plugin.Config.FogQuality.Value != FogQualityOption.Disabled;
+        settings.lightingQualitySettings.Fog_Budget = Plugin.Config.FogQuality.Value switch
+        {
+            FogQualityOption.Disabled => [0f, 0f, 0f],
+            FogQualityOption.Potato => [0.08f, 0.08f, 0.08f],
+            FogQualityOption.Default => [0.1666f, 0.1666f, 0.1666f],
+            FogQualityOption.Lite => [0.24f, 0.24f, 0.24f],
+            FogQualityOption.Medium => [0.333f, 0.333f, 0.333f],
+            FogQualityOption.High => [0.5f, 0.5f, 0.5f],
+            FogQualityOption.Ultra => [0.75f, 0.75f, 0.75f],
+            _ => [0.1666f, 0.1666f, 0.1666f] // Vanilla values
+        };
+
+        InputSystem.settings.defaultButtonPressPoint = Plugin.Config.ButtonPressPoint.Value;
+    }
+
     public enum TurnProviderOption
     {
         Snap,
         Smooth,
+        Disabled
+    }
+
+    public enum FogQualityOption
+    {
+        Ultra,
+        High,
+        Medium,
+        Lite,
+        Default,
+        Potato,
         Disabled
     }
 }

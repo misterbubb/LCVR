@@ -1,8 +1,6 @@
 ﻿using HarmonyLib;
 using System;
-using System.Linq;
 using System.Reflection;
-using UnityEngine;
 
 namespace LCVR.Patches;
 
@@ -72,31 +70,4 @@ internal enum LCVRPatchTarget
 {
     Universal,
     VROnly
-}
-
-[LCVRPatch(LCVRPatchTarget.Universal)]
-[HarmonyPatch]
-internal static class HarmonyLibPatches
-{
-    private static readonly MethodInfo[] ForceUnpatchList =
-    [
-        AccessTools.PropertySetter(typeof(Camera), nameof(Camera.targetTexture)),
-        AccessTools.PropertySetter(typeof(Cursor), nameof(Cursor.visible)),
-        AccessTools.PropertySetter(typeof(Cursor), nameof(Cursor.lockState))
-    ];
-    
-    /// <summary>
-    /// Ironically, patching harmony like this fixes some issues with unpatching
-    /// </summary>
-    [HarmonyPatch(typeof(MethodBaseExtensions), nameof(MethodBaseExtensions.HasMethodBody))]
-    [HarmonyPrefix]
-    private static bool OnUnpatch(MethodBase member, ref bool __result)
-    {
-        if (!ForceUnpatchList.Contains(member))
-            return true;
-
-        __result = true;
-
-        return false;
-    }
 }
